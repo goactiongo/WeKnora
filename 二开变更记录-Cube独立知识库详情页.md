@@ -2,7 +2,7 @@
 
 > **适用仓库**：`D:\ai-dev\weknora\WeKnora`（Windows 本地）/ `/root/weknora/WeKnora`（Ubuntu 服务器）
 > **上游版本**：腾讯 WeKnora `main`，基线提交 `53ce747b5`
-> **二开提交链**：`1f147d6b4`（cube 详情页）→ `498ef0968`（品牌化）→ `cf11ff65e` / `cf57b5ae1`（compose/镜像）→ `b83d23b8c`（favicon）→ `59f446476`（11 镜像私库化）→ `3069b9a1b` / `f0198dbaa`（门禁）→ `cc3a8cb78`（sso.html 固化）→ `b7949e244`（注销清门禁）→ `50f22b460`（compose entrypoint 覆盖）→ `651c7694b`（sso.html 复用登录态）→ `acd339a8a`（隐藏移动菜单与全部智能助理按钮）→ `a88192012`（仅图谱页签 + 新增完整版入口）→ `656c17cc2`（完整版默认图谱）→ `3fb28e89e`（二开手册首次入库）→ `f3497f7b1`（页签提示/logo 优化）→ `69a8c22e4`（两入口布局最终调整），共 18 个
+> **二开提交链**：`1f147d6b4`（cube 详情页）→ `498ef0968`（品牌化）→ `cf11ff65e` / `cf57b5ae1`（compose/镜像）→ `b83d23b8c`（favicon）→ `59f446476`（11 镜像私库化）→ `3069b9a1b` / `f0198dbaa`（门禁）→ `cc3a8cb78`（sso.html 固化）→ `b7949e244`（注销清门禁）→ `50f22b460`（compose entrypoint 覆盖）→ `651c7694b`（sso.html 复用登录态）→ `acd339a8a`（隐藏移动菜单与全部智能助理按钮）→ `a88192012`（仅图谱页签 + 新增完整版入口）→ `656c17cc2`（完整版默认图谱）→ `3fb28e89e`（二开手册首次入库）→ `f3497f7b1`（页签提示/logo 优化）→ `69a8c22e4`（两入口布局最终调整）→ `cecf7e0ab`（cube 页隐藏知识库描述行），共 19 个
 > **文档用途**：后续升级官方版本时，**先读本文档、逐项核对**。官方 `git merge` / `git checkout` 会覆盖二开源码文件，覆盖后二开功能全部失效；服务器上的手工改动（Dockerfile / compose）同样会毁掉镜像。
 
 ---
@@ -15,7 +15,7 @@
 | 二开动了后端 / 数据库吗？ | **没有**。全部是前端展示与路由逻辑，零后端改动 |
 | 原 knowledge-base 页受影响吗？ | **不受影响**。所有改动按 `isCubePage` computed 条件生效，它只认两个二开路由名：`cubeKnowledgeBaseDetail` / `knowledgeBasesCubeDetail` |
 | 升级最危险的动作是什么？ | ① 直接 merge 官方代码后不回恢复二开；② 用服务器上被改坏的 `frontend/Dockerfile` / 脏 `docker-compose.yml` 重建镜像；③ build/push 中途 ^C 导致 tag 丢失、compose 从私库拉坏镜像 |
-| 升级后怎么快速确认没丢？ | 跑本文第 5 节的 grep 检查清单，16 条全部有输出才算合格 |
+| 升级后怎么快速确认没丢？ | 跑本文第 5 节的 grep 检查清单，17 条全部有输出才算合格 |
 
 ---
 
@@ -49,6 +49,7 @@
 | 默认页签 | `documents` | **`graph`**（两入口一致） |
 | 行菜单「移动到目录 / 移动到其他知识库」 | 显示 | **隐藏**（列表视图 + 卡片视图，两入口） |
 | 智能助理 ✨ 按钮（Wiki 工具栏 / 文档详情抽屉 / 手动编辑器 / 批量工具条） | 显示 | **隐藏**（全站 cube 页可达的 4 处） |
+| 知识库描述行 `document-subtitle`（如 `cube-dataset:xxx`） | 显示 | **隐藏**（两入口，`v-if="kbInfo?.description && !isCubePage"`） |
 
 > 注意：这里只 **隐藏 UI 入口**，**没有禁用任何能力**。后端 API、画廊数据、信息/设置接口都还在。
 
@@ -402,6 +403,19 @@ const applyCubeFavicon = (cube: boolean) => {
 
 丢失后果：仅图谱入口又冒出 logo/页签挤占图谱空间；或完整版 logo/图谱页签消失、悬浮注释重新出现。
 
+**改动 21** — cube 页隐藏知识库描述行（2026-11-30，commit `cecf7e0ab`）：
+
+`KnowledgeBase.vue` 第 2606 行，`document-subtitle` 加 `!isCubePage` 条件：
+
+```vue
+<!-- Cube 二开：cube 独立详情页隐藏知识库描述行（如 cube-dataset:xxx），空间全部留给图谱 -->
+<p v-if="kbInfo?.description && !isCubePage" class="document-subtitle">{{ kbInfo.description }}</p>
+```
+
+作用：两个 cube 入口都不渲染那行灰色描述文字（内容通常为 `cube-dataset:<id>`，截取自截图），顶部空间全部留给图谱。普通知识库详情页 `!isCubePage` 为真，描述照常显示。
+
+丢失后果：cube 页顶部重新出现 `cube-dataset:xxx` 描述行，挤占图谱空间。
+
 丢失后果（按改动）：改动 12 丢 → /login 直接可访问（门禁失效）；改动 13 丢 → 容器重建后 5050 SSO 断链；改动 14 丢 → 注销后不再回门禁；改动 15 丢 → 依赖镜像层 ENTRYPOINT，服务器 Dockerfile 再被改坏会复发；改动 16 丢 → 多标签/频繁点击时 token 互相覆盖，体验回退。
 
 ---
@@ -488,13 +502,13 @@ PY
 cd /root/weknora/WeKnora
 mkdir -p /root/weknora/backup
 git diff > /root/weknora/backup/pre-upgrade.patch
-for c in 1f147d6b4 498ef0968 cf11ff65e cf57b5ae1 b83d23b8c 59f446476 3069b9a1b f0198dbaa cc3a8cb78 b7949e244 50f22b460 651c7694b acd339a8a a88192012 656c17cc2 f3497f7b1 69a8c22e4; do
+for c in 1f147d6b4 498ef0968 cf11ff65e cf57b5ae1 b83d23b8c 59f446476 3069b9a1b f0198dbaa cc3a8cb78 b7949e244 50f22b460 651c7694b acd339a8a a88192012 656c17cc2 f3497f7b1 69a8c22e4 cecf7e0ab; do
   git show $c > /root/weknora/backup/cube-$c.patch
-done    # 二开全部 17 个代码提交的完整 patch（3fb28e89e 是本文档入库，非代码）
+done    # 二开全部 18 个代码提交的完整 patch（3fb28e89e 及文档提交非代码）
 # sso.html 已固化进仓库（frontend/public/sso.html），不再需要从容器 backup
 ```
 
-> 二开提交清单（按时间序）：`1f147d6b4` cube 独立详情页 → `498ef0968` 品牌化（页签标题 + logo）→ `cf11ff65e` compose 生产配置 → `cf57b5ae1` 镜像更名 wk-ui-frontend-1.1（2026-11-20 晚升为 -1.2）→ `b83d23b8c` favicon 动态切换 → `59f446476` compose 11 镜像全量私库化 → `3069b9a1b` /gate 门禁页 → `f0198dbaa` 门禁放行 SSO 回跳 → `cc3a8cb78` sso.html 固化 → `b7949e244` 注销清门禁标记 → `50f22b460` compose 显式 entrypoint → `651c7694b` sso.html 复用登录态 → `acd339a8a` 隐藏移动菜单与全部 ✨ 按钮 → `a88192012` 仅图谱页签 + 新增 knowledge-bases-cube 完整版入口 → `656c17cc2` 完整版默认图谱 → `3fb28e89e` 本文档首次入库 → `f3497f7b1` 页签提示/logo 初调 → `69a8c22e4` 两入口布局最终调整（2026-11-30）。
+> 二开提交清单（按时间序）：`1f147d6b4` cube 独立详情页 → `498ef0968` 品牌化（页签标题 + logo）→ `cf11ff65e` compose 生产配置 → `cf57b5ae1` 镜像更名 wk-ui-frontend-1.1（2026-11-20 晚升为 -1.2）→ `b83d23b8c` favicon 动态切换 → `59f446476` compose 11 镜像全量私库化 → `3069b9a1b` /gate 门禁页 → `f0198dbaa` 门禁放行 SSO 回跳 → `cc3a8cb78` sso.html 固化 → `b7949e244` 注销清门禁标记 → `50f22b460` compose 显式 entrypoint → `651c7694b` sso.html 复用登录态 → `acd339a8a` 隐藏移动菜单与全部 ✨ 按钮 → `a88192012` 仅图谱页签 + 新增 knowledge-bases-cube 完整版入口 → `656c17cc2` 完整版默认图谱 → `3fb28e89e` 本文档首次入库 → `f3497f7b1` 页签提示/logo 初调 → `69a8c22e4` 两入口布局最终调整 → `cecf7e0ab` cube 页隐藏知识库描述行（2026-11-30）。
 
 ### 步骤 2：拉取官方代码（保留本地二开提交）
 
@@ -513,7 +527,7 @@ git push github main            # 合并结果推到 fork，服务器才能拉�
 ### 步骤 3：核对二开是否被覆盖
 
 ```bash
-git show 1f147d6b4 498ef0968 cf11ff65e cf57b5ae1 b83d23b8c 59f446476 3069b9a1b f0198dbaa cc3a8cb78 b7949e244 50f22b460 651c7694b acd339a8a a88192012 656c17cc2 f3497f7b1 69a8c22e4 --oneline --stat | head -30
+git show 1f147d6b4 498ef0968 cf11ff65e cf57b5ae1 b83d23b8c 59f446476 3069b9a1b f0198dbaa cc3a8cb78 b7949e244 50f22b460 651c7694b acd339a8a a88192012 656c17cc2 f3497f7b1 69a8c22e4 cecf7e0ab --oneline --stat | head -30
 git diff HEAD -- frontend/src/router/index.ts frontend/src/views/platform/index.vue frontend/src/views/knowledge/KnowledgeBase.vue frontend/src/views/knowledge/components/DocumentActionMenu.vue frontend/src/views/knowledge/components/DocumentListView.vue frontend/src/views/knowledge/components/DocumentCardView.vue frontend/src/views/knowledge/wiki/WikiBrowser.vue frontend/src/components/doc-content.vue frontend/src/components/manual-knowledge-editor.vue frontend/src/utils/cubePageState.ts frontend/src/stores/auth.ts frontend/docker-entrypoint.sh frontend/public/sso.html docker-compose.yml
 ```
 
@@ -525,7 +539,7 @@ git diff HEAD -- frontend/src/router/index.ts frontend/src/views/platform/index.
 **优先用 cherry-pick（能保留官方新改动，冲突可手动解决）：**
 
 ```bash
-git cherry-pick 1f147d6b4 498ef0968 cf11ff65e cf57b5ae1 b83d23b8c 59f446476 3069b9a1b f0198dbaa cc3a8cb78 b7949e244 50f22b460 651c7694b acd339a8a a88192012 656c17cc2 f3497f7b1 69a8c22e4
+git cherry-pick 1f147d6b4 498ef0968 cf11ff65e cf57b5ae1 b83d23b8c 59f446476 3069b9a1b f0198dbaa cc3a8cb78 b7949e244 50f22b460 651c7694b acd339a8a a88192012 656c17cc2 f3497f7b1 69a8c22e4 cecf7e0ab
 # 如果提示冲突：解决冲突后 git add 对应文件，再 git cherry-pick --continue
 # cf11ff65e / cf57b5ae1 / 59f446476 / 50f22b460 改的是 docker-compose.yml：若官方也改了该文件产生冲突，
 # 以官方结构为准、把生产配置逐项（NEO4J_ENABLE / MinIO 跳转 / 镜像名 / CUBE_JBGSN / entrypoint）手工回填
@@ -536,7 +550,7 @@ git cherry-pick 1f147d6b4 498ef0968 cf11ff65e cf57b5ae1 b83d23b8c 59f446476 3069
 **兜底：官方完全覆盖、cherry-pick 失败时，从二开提交检出整个文件（⚠️ 会丢掉官方对这些文件的新改动，只在确认官方没改这三处时使用）：**
 
 ```bash
-git checkout 69a8c22e4 -- frontend/src/router/index.ts \
+git checkout cecf7e0ab -- frontend/src/router/index.ts \
   frontend/src/views/knowledge/KnowledgeBase.vue \
   frontend/src/views/knowledge/components/DocumentActionMenu.vue \
   frontend/src/views/knowledge/components/DocumentListView.vue \
@@ -606,7 +620,7 @@ curl -s http://172.22.1.39/sso.html | grep -c cube-knowledge-bases   # 必须 �
 
 ---
 
-## 5. 升级后验证清单（16 条全绿）
+## 5. 升级后验证清单（17 条全绿）
 
 ```bash
 cd /root/weknora/WeKnora
@@ -673,9 +687,12 @@ grep -c "cubeGraphOnly" frontend/src/views/knowledge/KnowledgeBase.vue   # 当�
 grep -n 'document-title-row" v-if="!cubeGraphOnly"' frontend/src/views/knowledge/KnowledgeBase.vue
 grep -n ':disabled="isCubePage"' frontend/src/views/knowledge/KnowledgeBase.vue
 grep -n 'img v-if="isCubePage" :src="CUBE_LOGO_URL"' frontend/src/views/knowledge/KnowledgeBase.vue
+
+# 17) 隐藏知识库描述行（改动 21）
+grep -n 'class="document-subtitle">{{ kbInfo.description' frontend/src/views/knowledge/KnowledgeBase.vue
 ```
 
-**期望**：1–7 每条都有输出，第 7 条至少 5 行，第 8 条输出 `4`，第 12 条 grep -c 输出 `≥1`，第 13 条四个文件各 ≥1，第 14 条 `cubePageActive` 四处合计 ≥7 且 WikiBrowser 有输出，第 15 条路由两条都有输出且 `cubeGraphOnly` ≥4，第 16 条三条都有输出。任何一条无输出 = 二开丢失，回到步骤 4。
+**期望**：1–7 每条都有输出，第 7 条至少 5 行，第 8 条输出 `4`，第 12 条 grep -c 输出 `≥1`，第 13 条四个文件各 ≥1，第 14 条 `cubePageActive` 四处合计 ≥7 且 WikiBrowser 有输出，第 15 条路由两条都有输出且 `cubeGraphOnly` ≥4，第 16 条三条都有输出，第 17 条有输出且含 `!isCubePage`。任何一条无输出 = 二开丢失，回到步骤 4。
 
 ### 端到端验证
 
@@ -748,7 +765,7 @@ http://127.0.0.1:5050/?kb=你的知识库名称
 | 升级后同步方式 | 本地改 → commit → push github → 服务器 `git fetch github main && git reset --hard FETCH_HEAD` → 重建镜像 |
 | 2026-11-20 品牌化 | commit `498ef0968`：cube 页页签标题 CubeAI（改动 9）+ 品牌 logo `public/cubeai-logo.png`（改动 10，32×32，源 `cube-ai.ico`） |
 | 2026-11-20 晚间提交链 | `b83d23b8c` favicon → `59f446476` compose 11 镜像全量私库化 → `3069b9a1b` 门禁 /gate → `f0198dbaa` 门禁放行 SSO 回跳 → `cc3a8cb78` sso.html 固化 → `b7949e244` 注销清门禁标记（B 方案）→ `50f22b460` compose 显式 entrypoint 覆盖 → `651c7694b` sso.html 复用登录态 |
-| 2026-11-30 提交链 | `acd339a8a` 隐藏 cube 页移动菜单项与全部 ✨ 按钮 → `a88192012` 仅图谱页签 + 新增 `/platform/knowledge-bases-cube/:kbId` 完整版入口（三页签）→ `656c17cc2` 完整版默认图谱 → `3fb28e89e` 本文档首次入库 → `f3497f7b1` 页签提示/logo 初调 → `69a8c22e4` 两入口布局最终调整（旧入口全隐藏腾空间、完整版三页签+logo、两入口禁用悬浮提示）；配套镜像升版 `wk-ui-frontend-1.4` |
+| 2026-11-30 提交链 | `acd339a8a` 隐藏 cube 页移动菜单项与全部 ✨ 按钮 → `a88192012` 仅图谱页签 + 新增 `/platform/knowledge-bases-cube/:kbId` 完整版入口（三页签）→ `656c17cc2` 完整版默认图谱 → `3fb28e89e` 本文档首次入库 → `f3497f7b1` 页签提示/logo 初调 → `69a8c22e4` 两入口布局最终调整（旧入口全隐藏腾空间、完整版三页签+logo、两入口禁用悬浮提示）→ `cecf7e0ab` cube 页隐藏知识库描述行（cube-dataset:xxx）；配套镜像升版 `wk-ui-frontend-1.4` |
 | 2026-11-30 镜像故障 | `docker build --pull` 经第三方加速器拉 digest 固定的 nginx alpine 基础层得到空壳镜像（根文件系统仅 12 条、无 `/bin/sh`）；正解是绕开加速器/清 buildkit 缓存重建，不要改 Dockerfile。判据见步骤 5 判据①与第 6 节 |
 | 2026-11-20 晚间 Git 修正 | 服务器 main 的 upstream 已从 `origin/main`（腾讯官方）改为 `github/main`（fork `goactiongo/WeKnora`）；裸 `git pull` 从此只拉 fork。服务器已配 git 身份 |
 | 排障教训 | 服务器 compose 曾被打 skip-worktree 标记（`git ls-files -v` 首字母 `S`），导致 pull/checkout/reset 全被挡；解法 `git update-index --no-skip-worktree` |
