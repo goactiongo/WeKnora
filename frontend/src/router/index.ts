@@ -129,9 +129,19 @@ const router = createRouter({
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
-          // Cube 二开：独立知识库详情页（无侧栏/面包屑/画廊/设置，默认图谱 tab）
+          // Cube 二开：独立知识库详情页（无侧栏/面包屑/画廊/设置，默认图谱 tab，
+          // 且只保留图谱页签）
           path: "cube-knowledge-bases/:kbId",
           name: "cubeKnowledgeBaseDetail",
+          component: () => import("../views/knowledge/KnowledgeBase.vue"),
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
+          // Cube 二开：独立知识库详情页完整版（无侧栏/面包屑/画廊/设置），
+          // 保留文档/Wiki/图谱三个页签，其余 cube 逻辑（品牌、隐藏移动菜单与
+          // 智能助理按钮等）与 cubeKnowledgeBaseDetail 相同
+          path: "knowledge-bases-cube/:kbId",
+          name: "knowledgeBasesCubeDetail",
           component: () => import("../views/knowledge/KnowledgeBase.vue"),
           meta: { requiresInit: true, requiresAuth: true }
         },

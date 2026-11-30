@@ -91,8 +91,13 @@ import { useAssistantPageContext } from '@/composables/useAssistantPageContext';
 import type { ParserEngineInfo } from '@/api/system';
 const route = useRoute();
 const { t } = useI18n();
-// Cube 二开：独立详情页（/platform/cube-knowledge-bases/:kbId）
-const isCubePage = computed(() => route.name === 'cubeKnowledgeBaseDetail');
+// Cube 二开：独立详情页。两个入口共享 cube 逻辑（无侧栏/画廊/设置、CubeAI 品牌、
+// 隐藏移动菜单与智能助理按钮）：
+// - /platform/cube-knowledge-bases/:kbId（旧入口）：仅保留图谱页签
+// - /platform/knowledge-bases-cube/:kbId（完整版）：保留文档/Wiki/图谱三个页签
+const isCubePage = computed(() =>
+  route.name === 'cubeKnowledgeBaseDetail' || route.name === 'knowledgeBasesCubeDetail');
+const cubeGraphOnly = computed(() => route.name === 'cubeKnowledgeBaseDetail');
 const kbId = computed(() => (route.params as any).kbId as string || '');
 const kbInfo = ref<any>(null);
 const uploadSourceRef = ref<InstanceType<typeof KbUploadSourceDropdown> | null>(null);
@@ -102,17 +107,20 @@ const isFAQ = computed(() => (kbInfo.value?.type || '') === 'faq');
 const isWiki = computed(() => !!kbInfo.value?.indexing_strategy?.wiki_enabled);
 const validTabs = ['documents', 'wiki', 'graph', 'gallery'] as const
 type KbTab = typeof validTabs[number]
-// Cube 二开：独立详情页默认进入图谱 tab；显式 ?tab= 仍可覆盖（gallery 除外，避免隐藏页签导致白屏）
+// Cube 二开：仅图谱入口无论 ?tab= 传什么都落图谱（页签只有图谱，避免渲染不存在页签的内容）；
+// 完整版默认文档；显式 ?tab= 仍可覆盖（gallery 两个入口都不渲染，回退避免白屏）
 const initTabRaw = validTabs.includes(route.query.tab as any)
   ? (route.query.tab as KbTab)
-  : (isCubePage.value ? 'graph' : 'documents')
-const initTab: KbTab = isCubePage.value && initTabRaw === 'gallery' ? 'graph' : initTabRaw
+  : 'documents'
+const initTab: KbTab = cubeGraphOnly.value
+  ? 'graph'
+  : (isCubePage.value && initTabRaw === 'gallery' ? 'documents' : initTabRaw)
 const activeKbTab = ref<KbTab>(initTab);
 
-// Cube 二开：同一 SPA 内从原详情页切到 cube 页时组件会被复用，initTab 不会重算；
-// 这里确保进入 cube 页时落到图谱（若已显式选择 wiki/graph 则保留）
-watch(isCubePage, (val) => {
-  if (val && activeKbTab.value !== 'wiki' && activeKbTab.value !== 'graph') {
+// Cube 二开：同一 SPA 内从其他详情页切到仅图谱入口时组件会被复用，initTab 不会重算；
+// 这里确保进入时强制落到图谱
+watch(cubeGraphOnly, (val) => {
+  if (val && activeKbTab.value !== 'graph') {
     activeKbTab.value = 'graph'
   }
 });
@@ -185,6 +193,15 @@ const kbViewTabs = computed(() => {
   // Cube 二开：独立详情页不展示"画廊"页签
   if (!isCubePage.value) {
     tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`), tip: t(`${w}.tabGalleryTip`) })
+  }
+  // Cube 二开：仅图谱入口只保留图谱页签；非 wiki KB 本来没有图谱项，
+  // 补一个，避免该入口无页签可渲染导致白屏。
+  if (cubeGraphOnly.value) {
+    const graphTabs = tabs.filter((tab) => tab.key === 'graph')
+    if (graphTabs.length) {
+      return graphTabs
+    }
+    return [{ key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), tip: t(`${w}.tabGraphTip`) }]
   }
   return tabs
 })

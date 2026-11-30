@@ -50,8 +50,10 @@ const uiStore = useUIStore();
 let ismask = ref(false)
 const { t } = useI18n();
 
-// Cube 二开：独立知识库详情页隐藏左侧导航与新手引导（欢迎页）
-const isCubeKnowledgePage = computed(() => route.name === 'cubeKnowledgeBaseDetail');
+// Cube 二开：独立知识库详情页隐藏左侧导航与新手引导（欢迎页）。
+// 覆盖两个入口：cube-knowledge-bases（仅图谱页签）与 knowledge-bases-cube（三页签完整版）。
+const isCubeKnowledgePage = computed(() =>
+  route.name === 'cubeKnowledgeBaseDetail' || route.name === 'knowledgeBasesCubeDetail');
 
 const isRouterAlive = ref(true)
 const reloadApp = () => {
