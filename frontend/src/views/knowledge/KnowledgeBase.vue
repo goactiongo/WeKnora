@@ -201,26 +201,15 @@ const kbViewTabs = computed(() => {
   if (!isCubePage.value) {
     tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`), tip: t(`${w}.tabGalleryTip`) })
   }
-  // Cube 二开：完整版入口不渲染"图谱"页签（默认仍展示图谱内容，故不调整 activeKbTab）；
-  // 仅图谱入口只保留图谱页签；非 wiki KB 本来没有图谱项，补一个避免无页签白屏。
-  if (isCubePage.value && !cubeGraphOnly.value) {
-    return tabs.filter((tab) => tab.key !== 'graph')
-  }
+  // Cube 二开：仅图谱入口整条页签栏都不渲染（见模板 v-if="!cubeGraphOnly"），
+  // 这里一并返回空数组保持一致；完整版入口保留文档/Wiki/图谱三个页签（与原 cube 布局一致）。
   if (cubeGraphOnly.value) {
-    const graphTabs = tabs.filter((tab) => tab.key === 'graph')
-    if (graphTabs.length) {
-      return graphTabs
-    }
-    return [{ key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), tip: t(`${w}.tabGraphTip`) }]
+    return []
   }
   return tabs
 })
-// Cube 二开：完整版入口隐藏图谱页签但默认仍显示图谱内容，此时保持 activeKbTab
-// 原值（页签列表无匹配项 → 无高亮），不让兜底误把"文档"页签点亮。
 const shownKbTab = computed<KbTab>(() =>
-  kbViewTabs.value.some((tab) => tab.key === activeKbTab.value) || (isCubePage.value && !cubeGraphOnly.value)
-    ? activeKbTab.value
-    : 'documents',
+  kbViewTabs.value.some((tab) => tab.key === activeKbTab.value) ? activeKbTab.value : 'documents',
 )
 const onWikiStatusChange = (payload: { pendingTasks: number; isActive: boolean; pendingIssues: number }) => {
   wikiStatus.value = payload
@@ -2555,9 +2544,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     <div class="knowledge-layout">
       <div class="document-header">
         <div class="document-header-title">
-          <div class="document-title-row">
-            <!-- Cube 二开：独立详情页品牌 logo，替代已被隐藏的面包屑位置；仅图谱入口显示 -->
-            <img v-if="cubeGraphOnly" :src="CUBE_LOGO_URL" class="cube-brand-logo" alt="CubeAI" />
+          <!-- Cube 二开：仅图谱入口整行标题/logo/页签都不渲染，腾出最大空间显示图谱内容 -->
+          <div class="document-title-row" v-if="!cubeGraphOnly">
+            <!-- Cube 二开：独立详情页品牌 logo，替代已被隐藏的面包屑位置；完整版入口显示 -->
+            <img v-if="isCubePage" :src="CUBE_LOGO_URL" class="cube-brand-logo" alt="CubeAI" />
             <h2 class="document-breadcrumb">
               <!-- Cube 二开：隐藏面包屑（知识库列表/切换入口），仅保留 tab 切换 -->
               <template v-if="!isCubePage">
@@ -2588,9 +2578,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                 <t-icon name="chevron-right" class="breadcrumb-separator" />
               </template>
               <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
-                <!-- Cube 二开：仅图谱入口禁用页签悬浮注释，其他页面保持原样 -->
+                <!-- Cube 二开：两个 cube 入口都禁用页签悬浮注释，其他页面保持原样 -->
                 <t-tooltip v-for="tab in kbViewTabs" :key="tab.key" :content="tab.tip" placement="bottom"
-                  :disabled="cubeGraphOnly">
+                  :disabled="isCubePage">
                   <button type="button" role="tab" class="kb-view-tab"
                     :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
                     :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
