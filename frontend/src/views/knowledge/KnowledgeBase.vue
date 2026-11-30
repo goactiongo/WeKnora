@@ -107,18 +107,25 @@ const isFAQ = computed(() => (kbInfo.value?.type || '') === 'faq');
 const isWiki = computed(() => !!kbInfo.value?.indexing_strategy?.wiki_enabled);
 const validTabs = ['documents', 'wiki', 'graph', 'gallery'] as const
 type KbTab = typeof validTabs[number]
-// Cube 二开：仅图谱入口无论 ?tab= 传什么都落图谱（页签只有图谱，避免渲染不存在页签的内容）；
-// 完整版默认文档；显式 ?tab= 仍可覆盖（gallery 两个入口都不渲染，回退避免白屏）
+// Cube 二开：两个入口默认进入图谱 tab（与旧 cube 入口逻辑一致）；显式 ?tab= 仍可覆盖
+// （gallery 两个入口都不渲染，回退到图谱避免白屏）；仅图谱入口无论 ?tab= 传什么都落图谱
+// （页签只有图谱，避免渲染不存在页签的内容）
 const initTabRaw = validTabs.includes(route.query.tab as any)
   ? (route.query.tab as KbTab)
-  : 'documents'
+  : (isCubePage.value ? 'graph' : 'documents')
 const initTab: KbTab = cubeGraphOnly.value
   ? 'graph'
-  : (isCubePage.value && initTabRaw === 'gallery' ? 'documents' : initTabRaw)
+  : (isCubePage.value && initTabRaw === 'gallery' ? 'graph' : initTabRaw)
 const activeKbTab = ref<KbTab>(initTab);
 
-// Cube 二开：同一 SPA 内从其他详情页切到仅图谱入口时组件会被复用，initTab 不会重算；
-// 这里确保进入时强制落到图谱
+// Cube 二开：同一 SPA 内从其他详情页切到 cube 入口时组件会被复用，initTab 不会重算；
+// 这里确保进入时落到图谱（完整版保留显式选择的 wiki/graph）
+watch(isCubePage, (val) => {
+  if (val && activeKbTab.value !== 'wiki' && activeKbTab.value !== 'graph') {
+    activeKbTab.value = 'graph'
+  }
+});
+// 仅图谱入口页签只有图谱，进入时强制收敛
 watch(cubeGraphOnly, (val) => {
   if (val && activeKbTab.value !== 'graph') {
     activeKbTab.value = 'graph'
