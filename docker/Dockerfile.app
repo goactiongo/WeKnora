@@ -1,27 +1,12 @@
-# Build extension and daemon from the same pinned source on the runtime architecture.
-FROM --platform=$TARGETPLATFORM node:24-bookworm-slim@sha256:ba849c60be29959425b8734d57b8b4b7d56f98edd9504c9af091d5281095a71e AS browserskill
-WORKDIR /build
-# Use the same optional Debian mirror as the Go builder and runtime stages.
-ARG APK_MIRROR_ARG
-# This base image has no CA certificates. Install them from the original HTTP
-# Debian source before swapping in a mirror: mirrors.tencent.com redirects
-# apt to HTTPS, and that handshake fails without a trust store.
-RUN if [ -n "$APK_MIRROR_ARG" ]; then \
-        apt-get update && \
-        apt-get install -y --no-install-recommends ca-certificates && \
-        rm -rf /var/lib/apt/lists/* && \
-        sed -i "s@deb.debian.org@${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
-    fi && \
-    apt-get update && \
-    apt-get install -y --no-install-recommends git python3 ca-certificates curl build-essential cmake pkg-config && \
-    rm -rf /var/lib/apt/lists/*
-ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
-ENV PATH=/usr/local/cargo/bin:$PATH
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-COPY scripts/build_browserskill.sh scripts/browserskill-release.json ./scripts/
-ARG TARGETOS
-ARG TARGETARCH
-RUN bash scripts/build_browserskill.sh /opt/weknora/browserskill "${TARGETOS}/${TARGETARCH}"
+# Cube 二开精简版（2026-12-04）：移除 browserskill 与 anydoc 两个构建 stage。
+# 原版完整备份见 docker/Dockerfile.app.bak-20261204。
+# 移除理由：本项目只启用 Wiki 与图谱功能，两个组件均不被调用。
+#   - browserskill：Agent 浏览器自动化（internal/agent/tools/browserskill.go），Wiki/图谱代码零引用；
+#     其构建需 git clone github.com/Tencent/BrowserSkill.git + npx pnpm install，是最慢的构建层之一。
+#   - anydoc：进程内 Office/Rust 解析引擎，构建需 rustup + cargo（crates.io），在国内网络下极易超时；
+#     关闭后复杂文档走 docreader 引擎兜底（engines.go:preferAnydocWhenAvailable）。
+# 保留 third_party/anydoc-go/go.mod 的 COPY：go.mod 第 366 行 replace 指向它，go mod download 必需。
+# 保留 backend_stub.go（//go:build !anydoc || !cgo）：无 anydoc tag 时正常编译。
 
 # Build stage
 FROM golang:1.26-bookworm AS builder
@@ -69,21 +54,6 @@ ENV VERSION=${VERSION_ARG}
 ENV COMMIT_ID=${COMMIT_ID_ARG}
 ENV BUILD_TIME=${BUILD_TIME_ARG}
 
-# Link the anydoc parser engine (office docs converted in-process, no
-# Python docreader). Default on so Hub / compose images ship a working
-# engine; pass WITH_ANYDOC=0 to skip the Rust toolchain (~few minutes and
-# ~1 GB of build-stage layers).
-ARG WITH_ANYDOC=1
-ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
-ENV PATH=/usr/local/cargo/bin:$PATH
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    if [ "$WITH_ANYDOC" = "1" ]; then \
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-            | sh -s -- -y --profile minimal --default-toolchain stable && \
-        ./scripts/build-anydoc-lib.sh; \
-    fi
-
 # Build the application with version info. Mount the Go build cache as well as
 # the module cache: `COPY . .` invalidates this layer on every source change,
 # and without the mount each rebuild regenerates the whole compile cache inside
@@ -91,14 +61,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # layer cache. Mounted, the cache lives outside the layer and repeated builds
 # reuse compiled objects instead of recompiling from scratch. Read the Go
 # version in this builder so host machines without Go still report it correctly.
+# 二开：不再链接 anydoc（无 GO_BUILD_TAGS），走 backend_stub.go，无 Rust 工具链依赖。
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     export GO_VERSION="$(go version)"; \
-    if [ "$WITH_ANYDOC" = "1" ]; then \
-        make build-prod GO_BUILD_TAGS=anydoc; \
-    else \
-        make build-prod; \
-    fi
+    make build-prod
 RUN --mount=type=cache,target=/go/pkg/mod cp -r /go/pkg/mod/github.com/yanyiwu/ /app/yanyiwu/
 
 # Final stage
@@ -108,10 +75,8 @@ WORKDIR /app
 
 ARG APK_MIRROR_ARG
 
-# Pairing derives the gateway URL from the user's page origin by default.
-ENV BROWSERSKILL_BINARY=/opt/weknora/browserskill/bsk \
-    BROWSERSKILL_EXTENSION_PATH=/opt/weknora/browserskill/browser-skill-weknora-0.4.1.zip
-COPY --from=browserskill /opt/weknora/browserskill /opt/weknora/browserskill
+# 二开：移除 BROWSERSKILL_BINARY / BROWSERSKILL_EXTENSION_PATH 环境变量与
+# COPY --from=browserskill。Manager.Enabled() 因 binary 为空返回 false，功能干净关闭。
 
 # Create a non-root user first
 RUN useradd -m -s /bin/bash appuser
