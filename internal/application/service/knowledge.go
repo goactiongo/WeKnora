@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"sort"
 	"strings"
@@ -91,7 +92,7 @@ type knowledgeService struct {
 }
 
 const (
-	manualContentMaxLength = 3000000
+	manualContentMaxLength = math.MaxInt
 	manualFileExtension    = ".md"
 	faqImportBatchSize     = 50 // 每批处理的FAQ条目数
 )
